@@ -117,12 +117,13 @@ Celem projektu jest nadzorowana, jednolabelowa klasyfikacja zdjęć liści fasol
 - **Pobieranie:** Skrypt `audit_and_freeze.py` przez bibliotekę `datasets`.
 - **Liczba próbek:** 1295 zdjęć RGB 500x500 px (432 `angular_leaf_spot`, 436 `bean_rust`, 427 `healthy`).
 - **Etykietowanie:** Diagnozy polowe agronomów z NaCRRI.
-- **Wyniki audytu:** 0 braków danych, 0 dokładnych duplikatów MD5, 0 par o odległości pHash <= 2 między podziałami (brak wycieku).
+- **Wyniki audytu:** 0 braków w surowych danych źródłowych (`image is None`, `labels is None`), 0 uszkodzonych obrazów (`PIL.Image.verify()`), 0 duplikatów MD5, 0 wycieków między podziałami (pHash <= 2).
+- **Próbka danych:** 6 przykładowych obrazów (po 2 na klasę ze zbioru `train`) w `data/sample/`.
 - **Ograniczenia i prywatność:** Brak identyfikatorów roślin (`plant_id`). Dane publiczne, brak danych wrażliwych.
 
 ## Protokół (Zadanie 1)
 
-* Jednostka generalizacji: - Jednostka generalizacji: Pojedyncze zdjęcie liścia w warunkach polowych (brak identyfikatorów krzaków plant_id w metadanych wymusza generalizację na poziomie obrazu).
+* Jednostka generalizacji: Pojedyncze zdjęcie liścia w warunkach polowych (brak identyfikatorów krzaków plant_id w metadanych wymusza generalizację na poziomie obrazu).
 * Podział: Oficjalny podział benchmarkowy autorów zbioru (zgodny z TFDS i Hugging Face). Zapewnia pełną porównywalność z literaturą oraz zachowuje naturalny balans klas w każdym segmencie.
 * Metryka główna i pomocnicze: Główna: `macro-F1` (traktuje każdą klasę z jednakową wagą i penalizuje pomijanie trudniejszych stadiów chorób). Pomocnicze: `accuracy` oraz F1 per klasa (pozwalają ocenić ogólny odsetek poprawnych diagnoz i specyfikę błędów dla danej choroby).
 * Seed: 42
@@ -140,10 +141,25 @@ Wyniki na validation:
 
 | Podejście | Zadanie | Metryka główna | Metryki pomocnicze | Czas i sprzęt | Uwagi |
 |---|---|---|---|---|---|
-| Trivial baseline | 2 | | | | |
-| Baseline | 2 | | | | |
+| Trivial baseline | 2 | `macro-F1 = 0.1685` | `acc = 0.3383` (F1: 0.00 / 0.51 / 0.00) | 0.006 s, PC (Ryzen 7 5700X, 32 GB RAM) | `DummyClassifier(most_frequent)` – zawsze wskazuje `bean_rust`. |
+| Baseline | 2 | `macro-F1 = 0.7428` | `acc = 0.7444` (F1: `als=0.6588`, `rust=0.7473`, `healthy=0.8222`) | 83.31 s, PC (Ryzen 7 5700X, 32 GB RAM) | Histogramy HSV (32 cechy) + `StandardScaler` + `LogisticRegression(C=0.1)` w `Pipeline`. |
 | Podejście pretrained | 3 | | | | |
 | Rozszerzenie | 4 | | | | |
+
+### Macierz pomyłek i analiza błędów – Baseline (Zadanie 2, validation)
+
+Macierz pomyłek dla `baseline_hsv_logreg` na zbiorze `validation` (34 błędy na 133 przykłady):
+
+| Rzeczywista \ Predykcja | `angular_leaf_spot` | `bean_rust` | `healthy` |
+|---|---|---|---|
+| `angular_leaf_spot` | **28** | 8 | 8 |
+| `bean_rust` | 10 | **34** | 1 |
+| `healthy` | 3 | 4 | **37** |
+
+**Przegląd 5 najbardziej pewnych błędów modelu i hipotezy przyczyn:**
+1. `validation_0022` (prawda: `angular_leaf_spot`, predykcja: `healthy`, `p=0.9903`) i `validation_0009` (prawda: `angular_leaf_spot`, predykcja: `healthy`, `p=0.9800`) – wczesne stadium choroby z pojedynczymi, drobnymi plamami; globalny histogram HSV jest zdominowany przez zieleń zdrowej blaszki liściowej i tła.
+2. `validation_0020` (prawda: `angular_leaf_spot`, predykcja: `healthy`, `p=0.9170`) i `validation_0025` (prawda: `angular_leaf_spot`, predykcja: `healthy`, `p=0.8981`) – globalna reprezentacja gubi strukturę przestrzenną, a silne nasłonecznienie przesuwa jasność (V) i nasycenie (S) plam w stronę refleksów na zdrowych liściach.
+3. `validation_0105` (prawda: `healthy`, predykcja: `bean_rust`, `p=0.8246`) – obecność brązowo-rdzawej gleby lub suchych łodyg w tle kadru (histogram zlicza wszystkie piksele bez segmentacji liścia od tła).
 
 Wynik na final test, wyłącznie dla finalnego systemu i dopiero po utworzeniu tagu `final-freeze`:
 
@@ -158,10 +174,11 @@ Pełny zapis jest w `final_system.md`. [Krótkie uzasadnienie wyboru na podstawi
 ## Reprodukcja
 
 - **Środowisko:** Python 3.12, wirtualne środowisko `venv`.
-- **Paczki (Zadanie 1):** `datasets`, `pillow`, `imagehash`, `pandas`, `numpy`.
-- **Generowanie podziałów i audyt:** Uruchomienie skryptu `python audit_and_freeze.py`, który pobiera dane i generuje pliki w katalogu `splits/`.
-- **Sprzęt:** Desktop PC, CPU AMD Ryzen 7 5700X, 32 GB RAM, system Windows 11.
-- **Czas audytu:** ok. 2 minuty (pobranie zbioru, hashowanie MD5 i weryfikacja pHash).
+- **Paczki:** `datasets`, `pillow`, `imagehash`, `pandas`, `numpy`, `scikit-learn`.
+- **Generowanie podziałów i audyt (Zadanie 1):** `python audit_and_freeze.py` (tworzy `splits/` oraz `data/sample/`).
+- **Uruchomienie baseline'ów (Zadanie 2):** `python baseline.py` (zapisuje metryki, predykcje i macierze pomyłek w `results/validation/`).
+- **Sprzęt:** Desktop PC, CPU AMD Ryzen 7 5700X, 32 GB RAM, Windows 11.
+- **Czas wykonania:** audyt ~2 min; Zadanie 2 (ekstrakcja HSV + 5-fold CV) ~83 s.
 
 ## Ograniczenia
 
@@ -174,6 +191,9 @@ Pełny zapis jest w `final_system.md`. [Krótkie uzasadnienie wyboru na podstawi
 | Data | Zadanie | Co zmieniono i dlaczego |
 |---|---|---|
 | 2026-11-08 | Zadanie 1 | Inicjalizacja dokumentacji, audyt danych i zamrożenie podziałów w `splits/`. |
+| 2026-11-29 | Zadanie 1 (poprawka) | Uzupełniono audyt o bezpośrednią weryfikację braków i integralności surowych danych źródłowych oraz dodano przykładowe obrazy do `data/sample/`. |
+| 2026-11-29 | Zadanie 2 | Dodano `baseline.py` (`DummyClassifier` oraz histogramy HSV + `LogisticRegression` w `Pipeline`), zapisano wyniki w `results/validation/`, uzupełniono `results/experiment_log.md` i `README.md`. |
+
 
 ## Licencja projektu
 

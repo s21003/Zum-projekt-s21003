@@ -1,0 +1,13 @@
+{
+  "model": "trivial_baseline",
+  "split": "validation",
+  "seed": 42,
+  "macro_f1": 0.1685,
+  "accuracy": 0.3383,
+  "f1_per_class": {
+    "angular_leaf_spot": 0.0,
+    "bean_rust": 0.5056,
+    "healthy": 0.0
+  },
+  "train_time_sec": 0.0061
+}

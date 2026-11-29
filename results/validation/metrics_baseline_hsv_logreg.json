@@ -1,0 +1,17 @@
+{
+  "model": "baseline_hsv_logreg",
+  "split": "validation",
+  "seed": 42,
+  "macro_f1": 0.7428,
+  "accuracy": 0.7444,
+  "f1_per_class": {
+    "angular_leaf_spot": 0.6588,
+    "bean_rust": 0.7473,
+    "healthy": 0.8222
+  },
+  "train_time_sec": 83.31,
+  "best_params": {
+    "clf__C": 0.1
+  },
+  "cv_train_macro_f1": 0.7092
+}

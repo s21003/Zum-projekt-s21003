@@ -1,0 +1,4 @@
+,pred_angular_leaf_spot,pred_bean_rust,pred_healthy
+true_angular_leaf_spot,28,8,8
+true_bean_rust,10,34,1
+true_healthy,3,4,37
