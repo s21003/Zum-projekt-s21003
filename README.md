@@ -143,7 +143,7 @@ Wyniki na validation:
 |---|---|---|---|---|---|
 | Trivial baseline | 2 | `macro-F1 = 0.1685` | `acc = 0.3383` (F1: 0.00 / 0.51 / 0.00) | 0.006 s, PC (Ryzen 7 5700X, 32 GB RAM) | `DummyClassifier(most_frequent)` – zawsze wskazuje `bean_rust`. |
 | Baseline | 2 | `macro-F1 = 0.7428` | `acc = 0.7444` (F1: `als=0.6588`, `rust=0.7473`, `healthy=0.8222`) | 83.31 s, PC (Ryzen 7 5700X, 32 GB RAM) | Histogramy HSV (32 cechy) + `StandardScaler` + `LogisticRegression(C=0.1)` w `Pipeline`. |
-| Podejście pretrained | 3 | | | | |
+| Podejście pretrained | 3 | `macro-F1 = 0.9401` | `acc = 0.9398` (F1: `als=0.9318`, `rust=0.9111`, `healthy=0.9773`) | 35.2 s, PC CPU (Ryzen 7 5700X, 32 GB RAM, 15.6 MB peak) | Zamrożony `MobileNetV3 Small` (`avgpool`, 576 cech) + `StandardScaler` + `LogisticRegression(C=0.05)` (5-fold CV na `train`). |
 | Rozszerzenie | 4 | | | | |
 
 ### Macierz pomyłek i analiza błędów – Baseline (Zadanie 2, validation)
@@ -161,6 +161,21 @@ Macierz pomyłek dla `baseline_hsv_logreg` na zbiorze `validation` (34 błędy n
 2. `validation_0020` (prawda: `angular_leaf_spot`, predykcja: `healthy`, `p=0.9170`) i `validation_0025` (prawda: `angular_leaf_spot`, predykcja: `healthy`, `p=0.8981`) – globalna reprezentacja gubi strukturę przestrzenną, a silne nasłonecznienie przesuwa jasność (V) i nasycenie (S) plam w stronę refleksów na zdrowych liściach.
 3. `validation_0105` (prawda: `healthy`, predykcja: `bean_rust`, `p=0.8246`) – obecność brązowo-rdzawej gleby lub suchych łodyg w tle kadru (histogram zlicza wszystkie piksele bez segmentacji liścia od tła).
 
+### Podejście pretrained i analiza błędów – MobileNetV3 Small (Zadanie 3, validation)
+
+- **Cel / dane pretrainingowe:** nadzorowana klasyfikacja obrazów na ImageNet-1K (`MobileNet_V3_Small_Weights.DEFAULT`).
+- **Architektura i cechy:** zamrożony encoder `MobileNetV3 Small` (`requires_grad = False`, `eval()`), 576 cech po `avgpool` (`classifier = Identity()`) + `StandardScaler` + `LogisticRegression(C=0.05)` (5-fold CV na `train`, bez `final_test`).
+- **Licencja wag / ograniczenia:** wejście zgodne z transformacjami wag (RGB); licencja wag i pełny model card do weryfikacji w dokumentacji `torchvision` / źródle wag.
+- **Porównanie vs baseline HSV:** `+0.1973` `macro-F1` (`0.7428` → `0.9401`), krótszy czas (`83.31 s` → `35.2 s`). Zysk głównie na `healthy` (0 fałszywych `healthy` dla `angular_leaf_spot`, 1 dla `bean_rust`); główne błędy zostają na pograniczu `angular_leaf_spot` ↔ `bean_rust` (6 pomyłek).
+
+Macierz pomyłek dla `mobilenet_v3_small_frozen_logreg` na zbiorze `validation` (8 błędów na 133 przykłady):
+
+| Rzeczywista \ Predykcja | `angular_leaf_spot` | `bean_rust` | `healthy` |
+|---|---|---|---|
+| `angular_leaf_spot` | **41** | 3 | 0 |
+| `bean_rust` | 3 | **41** | 1 |
+| `healthy` | 0 | 1 | **43** |
+
 Wynik na final test, wyłącznie dla finalnego systemu i dopiero po utworzeniu tagu `final-freeze`:
 
 | System | Metryka główna | Metryki pomocnicze |
@@ -174,11 +189,12 @@ Pełny zapis jest w `final_system.md`. [Krótkie uzasadnienie wyboru na podstawi
 ## Reprodukcja
 
 - **Środowisko:** Python 3.12, wirtualne środowisko `venv`.
-- **Paczki:** `datasets`, `pillow`, `imagehash`, `pandas`, `numpy`, `scikit-learn`.
+- **Paczki:** `datasets`, `pillow`, `imagehash`, `pandas`, `numpy`, `scikit-learn`, `torch`, `torchvision`.
 - **Generowanie podziałów i audyt (Zadanie 1):** `python audit_and_freeze.py` (tworzy `splits/` oraz `data/sample/`).
 - **Uruchomienie baseline'ów (Zadanie 2):** `python baseline.py` (zapisuje metryki, predykcje i macierze pomyłek w `results/validation/`).
 - **Sprzęt:** Desktop PC, CPU AMD Ryzen 7 5700X, 32 GB RAM, Windows 11.
-- **Czas wykonania:** audyt ~2 min; Zadanie 2 (ekstrakcja HSV + 5-fold CV) ~83 s.
+- **Czas wykonania:** audyt ~2 min; Zadanie 2 ~83 s; Zadanie 3 (CPU, 15.6 MB peak RAM w Pythonie) ~35.2 s.
+- **Podejście pretrained (Zadanie 3):** `python pretrained.py` (zapisuje metryki, predykcje i macierz pomyłek w `results/validation/`).
 
 ## Ograniczenia
 
@@ -193,6 +209,7 @@ Pełny zapis jest w `final_system.md`. [Krótkie uzasadnienie wyboru na podstawi
 | 2026-11-08 | Zadanie 1 | Inicjalizacja dokumentacji, audyt danych i zamrożenie podziałów w `splits/`. |
 | 2026-11-29 | Zadanie 1 (poprawka) | Uzupełniono audyt o bezpośrednią weryfikację braków i integralności surowych danych źródłowych oraz dodano przykładowe obrazy do `data/sample/`. |
 | 2026-11-29 | Zadanie 2 | Dodano `baseline.py` (`DummyClassifier` oraz histogramy HSV + `LogisticRegression` w `Pipeline`), zapisano wyniki w `results/validation/`, uzupełniono `results/experiment_log.md` i `README.md`. |
+| 2026-12-20 | Zadanie 3 | Dodano `pretrained.py` (zamrożony `MobileNetV3 Small` + `LogisticRegression`), zaktualizowano `requirements.txt` (w tym zależności z Zadania 2 i PyTorch), uzupełniono `results/experiment_log.md` i `README.md`. |
 
 
 ## Licencja projektu

@@ -1,0 +1,15 @@
+{
+  "model": "mobilenet_v3_small_frozen_logreg",
+  "device": "cpu",
+  "best_C": 0.05,
+  "cv_macro_f1_train": 0.9075451957386568,
+  "val_macro_f1": 0.94006734006734,
+  "val_accuracy": 0.9398496240601504,
+  "per_class_f1": {
+    "angular_leaf_spot": 0.9318181818181818,
+    "bean_rust": 0.9111111111111111,
+    "healthy": 0.9772727272727273
+  },
+  "elapsed_seconds": 35.2,
+  "peak_python_ram_mb": 15.6
+}
